@@ -51,28 +51,32 @@ public class MainActivity extends Activity implements
     private float d;
     private int insetBottom, barH;
 
+    private static final String[] WALLPAPER_NAMES = {
+            "Ventura", "Sonoma", "Gece", "Monterey", "Big Sur", "Sierra", "Mojave", "Grafit"
+    };
+
     private static final String HELP_TEXT =
             "MASAÜSTÜ\n" +
             "• Simgeye dokun: uygulama açılır (Kayan mod açıksa küçük pencerede).\n" +
             "• Simgeye basılı tut: menü açılır. Oradan tam ekran aç, kayan pencerede aç, uygulama bilgilerine git veya masaüstünden kaldır.\n" +
-            "• Simgeler sağ üstten başlar, Mac gibi. Ekranı çevirince ızgara yeniden dizilir.\n\n" +
+            "• Boş bir yere basılı tut: duvar kağıdını değiştir, saat widget'ını aç/kapa, masaüstünü sıfırla.\n" +
+            "• Simgeler sağ üstten başlar, Mac gibi. Sol üstte saat ve tarih widget'ı vardır.\n\n" +
             "DOCK (alt çubuk)\n" +
             "• Sol baştaki simge: Uygulamalar ekranı (Launchpad). Ara, uygulamayı aç. Basılı tutup masaüstüne ekleyebilirsin.\n" +
             "• Ortadaki simgeler: telefon, mesaj, tarayıcı, kamera gibi sabit uygulamalar.\n" +
             "• Sağdaki iki simge: Son uygulamalar ve Ayarlar.\n" +
             "• Parmağını dock üzerinde kaydırırsan simgeler büyür (Mac dock efekti).\n\n" +
             "MENÜ ÇUBUĞU (üstte)\n" +
-            "• MacDex: uygulamaları yenile, masaüstünü sıfırla, ayarlar.\n" +
-            "• Görünüm: masaüstü simgeleri, Mac simge paketi, duvar kağıdı.\n" +
-            "• Pencere: kayan pencere modu, son uygulamalar.\n" +
-            "• Sağdaki yeşil \"Kayan Açık\" düğmesi: dokununca tüm uygulamalar kayan pencerede ya da tam ekran açılır.\n\n" +
+            "• Solda MacDex logosu, sağda kayan pencere düğmesi, pil ve saat vardır.\n" +
+            "• Sağdaki yeşil \"Kayan Açık\" düğmesi: dokununca tüm uygulamalar kayan pencerede ya da tam ekran açılır.\n" +
+            "• Ayarlar, duvar kağıdı, simge paketi ve diğer her şey dock'taki Ayarlar simgesinden yapılır.\n\n" +
             "KAYAN PENCERE\n" +
             "Kayan pencere, Android'in \"serbest pencere\" (freeform) özelliğini kullanır. HyperOS'ta birçok uygulama bu modda küçük pencerede açılır. Açılmazsa:\n" +
             "1) Telefonu yeniden başlatmayı dene.\n" +
             "2) Ayarlar > Ek ayarlar > Geliştirici seçenekleri bölümünü aç. \"Serbest biçimli pencereleri etkinleştir\" (Enable freeform windows) seçeneği varsa aç.\n" +
             "Not: Xiaomi'nin kendi \"Küçük pencere\"si sistem uygulamasına aittir. Normal bir launcher onu doğrudan çağıramaz; bu yüzden burada Android'in standart yöntemi kullanılır. Açılan pencereyi parmağınla taşıyıp boyutlandırabilirsin.\n\n" +
             "YATAY / DİKEY\n" +
-            "Launcher iki yönde de çalışır. Yatayda daha çok simge sığar, pencere daha geniş açılır. Dikeyde dock ve ızgara telefona uyum sağlar.\n\n" +
+            "Launcher iki yönde de çalışır. Yatayda daha çok simge sığar, pencere daha geniş açılır. Dikeyde menü çubuğu sadeleşir, saat widget'ı üstte kalır.\n\n" +
             "VARSAYILAN BAŞLATICI\n" +
             "Ayarlar > Uygulamalar > Varsayılan uygulamalar > Ana ekran uygulaması > MacDex Launcher. Artık ana ekran tuşu bu launcher'ı açar.\n\n" +
             "İPUCU: Dock'taki \"Son uygulamalar\" simgesi bu launcher'dan açtığın uygulamaları gösterir.";
@@ -151,6 +155,7 @@ public class MainActivity extends Activity implements
 
         wallpaper.setStyle(repo.wallpaper());
         menuBar.setFloating(repo.floating());
+        desktop.setWidgetOn(repo.widgetOn());
         desktop.setVisibility(repo.desktopOn() ? View.VISIBLE : View.GONE);
 
         repo.load(this::refreshAll);
@@ -226,21 +231,18 @@ public class MainActivity extends Activity implements
         clearOverlay();
         recents.close();
         launchpad.open();
-        menuBar.setActive(-1);
     }
 
     private void openRecents() {
         clearOverlay();
         launchpad.close();
         recents.open(repo.recentsApps());
-        menuBar.setActive(-1);
     }
 
     private void closeOverlays() {
         clearOverlay();
         launchpad.close();
         recents.close();
-        menuBar.setActive(-1);
     }
 
     private void clearOverlay() {
@@ -270,40 +272,7 @@ public class MainActivity extends Activity implements
 
     // ---------------- Listener'lar ----------------
 
-    // Menü çubuğu
-    @Override public void onMenuTap(int index, Rect anchor) {
-        menuBar.setActive(index);
-        List<String> labels = new ArrayList<>();
-        List<Runnable> runs = new ArrayList<>();
-        if (index == 0) { // Dosya
-            labels.add("Uygulamaları yenile");
-            runs.add(() -> repo.reload(() -> { refreshAll(); toast("Uygulamalar yenilendi"); }));
-            labels.add("Masaüstünü sıfırla");
-            runs.add(() -> { repo.resetDesktop(); desktop.setApps(repo.desktopApps()); toast("Masaüstü sıfırlandı"); });
-            labels.add("Ayarlar");
-            runs.add(this::openSettings);
-        } else if (index == 1) { // Görünüm
-            labels.add((repo.desktopOn() ? "✓ " : "    ") + "Masaüstü simgeleri");
-            runs.add(this::toggleDesktop);
-            labels.add((repo.macIcons() ? "✓ " : "    ") + "Mac simge paketi");
-            runs.add(this::toggleMacIcons);
-            labels.add("Duvar kağıdını değiştir");
-            runs.add(this::nextWallpaper);
-        } else if (index == 2) { // Pencere
-            labels.add((repo.floating() ? "✓ " : "    ") + "Kayan pencereler");
-            runs.add(this::toggleFloating);
-            labels.add("Son uygulamalar");
-            runs.add(this::openRecents);
-            labels.add("Masaüstünü göster");
-            runs.add(() -> { launchpad.close(); recents.close(); });
-        } else { // Yardım
-            labels.add("Nasıl kullanılır?");
-            runs.add(this::openHelp);
-        }
-        showDropdown(anchor.left, menuBar.getHeight() + (int) (d * 2), false,
-                labels.toArray(new String[0]), i -> runs.get(i).run(), () -> menuBar.setActive(-1));
-    }
-
+    // Menü çubuğu (sadece kayan pencere düğmesi)
     @Override public void onFloatingTap() {
         toggleFloating();
         toast(repo.floating() ? "Kayan pencereler açık" : "Tam ekran modu");
@@ -326,10 +295,23 @@ public class MainActivity extends Activity implements
         repo.rerenderIcons(this::refreshAll);
     }
 
-    private void nextWallpaper() {
-        int s = (repo.wallpaper() + 1) % 3;
+    private void setWallpaperStyle(int s) {
+        int n = LauncherViews.WallpaperView.STYLE_COUNT;
+        s = ((s % n) + n) % n;
         repo.setWallpaper(s);
         wallpaper.setStyle(s);
+    }
+
+    private void cycleWallpaper() {
+        int s = (repo.wallpaper() + 1) % LauncherViews.WallpaperView.STYLE_COUNT;
+        setWallpaperStyle(s);
+        toast("Duvar kağıdı: " + WALLPAPER_NAMES[s]);
+    }
+
+    private void toggleWidget() {
+        boolean v = !repo.widgetOn();
+        repo.setWidgetOn(v);
+        desktop.setWidgetOn(v);
     }
 
     // Masaüstü + Launchpad (aynı imza)
@@ -342,6 +324,24 @@ public class MainActivity extends Activity implements
         View src = launchpad.getVisibility() == View.VISIBLE ? launchpad : desktop;
         float[] p = toRoot(src, x, y);
         showAppMenu(a, p[0], p[1] + d * 14, false);
+    }
+
+    // Masaüstünde boş alana basılı tutma
+    @Override public void onDesktopLongPress(float x, float y) {
+        float[] p = toRoot(desktop, x, y);
+        List<String> labels = new ArrayList<>();
+        List<Runnable> runs = new ArrayList<>();
+        labels.add("Duvar kağıdını değiştir");
+        runs.add(this::cycleWallpaper);
+        labels.add((repo.widgetOn() ? "✓ " : "    ") + "Saat widget'ı");
+        runs.add(this::toggleWidget);
+        labels.add("Masaüstünü sıfırla");
+        runs.add(() -> { repo.resetDesktop(); desktop.setApps(repo.desktopApps()); toast("Masaüstü sıfırlandı"); });
+        labels.add("Ayarlar");
+        runs.add(this::openSettings);
+        labels.add("Nasıl kullanılır?");
+        runs.add(this::openHelp);
+        showDropdown(p[0], p[1], false, labels.toArray(new String[0]), i -> runs.get(i).run(), null);
     }
 
     // Launchpad + Recents kapatma (aynı imza)
@@ -361,7 +361,6 @@ public class MainActivity extends Activity implements
         }
         launchpad.close();
         recents.close();
-        menuBar.setActive(-1);
         repo.launch(it.app, repo.floating());
     }
 
@@ -504,61 +503,95 @@ public class MainActivity extends Activity implements
         scrim.setOnClickListener(v -> clearOverlay());
         overlay.addView(scrim, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-        overlay.addView(card, new FrameLayout.LayoutParams(widthPx, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        overlay.addView(card, new FrameLayout.LayoutParams(
+                widthPx, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+    }
+
+    /** İçeriği ekrana sığmayan kartı kaydırılabilir yapar. */
+    private void showScrollCard(View card, int widthPx) {
+        clearOverlay();
+        View scrim = new View(this);
+        scrim.setOnClickListener(v -> clearOverlay());
+        overlay.addView(scrim, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        ScrollView sv = new ScrollView(this);
+        sv.setVerticalScrollBarEnabled(false);
+        sv.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+        sv.addView(card, new ScrollView.LayoutParams(
+                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
+
+        int maxH = (int) (root.getHeight() * 0.84f);
+        card.measure(View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.AT_MOST),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        int h = Math.min(card.getMeasuredHeight(), maxH);
+        overlay.addView(sv, new FrameLayout.LayoutParams(widthPx, h, Gravity.CENTER));
     }
 
     private void openSettings() {
-        menuBar.setActive(-1);
         LinearLayout card = cardBox();
-        int w = Math.min((int) (root.getWidth() - d * 28), (int) (d * 420));
+        int w = Math.min((int) (root.getWidth() - d * 28), (int) (d * 430));
         card.addView(textView("Ayarlar", 20f, 0xFFFFFFFF, true));
-        TextView sub = textView("MacDex Launcher", 12f, 0x99FFFFFF, false);
+        TextView sub = textView("MacDex Launcher 1.1", 12f, 0x99FFFFFF, false);
         sub.setPadding(0, 0, 0, (int) (d * 8));
         card.addView(sub);
 
         addSwitch(card, "Kayan pencereler", "Dokununca uygulama küçük pencerede açılır", repo.floating(),
                 v -> { repo.setFloating(v); menuBar.setFloating(v); });
-        addSwitch(card, "Mac simge paketi", "Uygulama simgeleri macOS tarzı kareye sığar", repo.macIcons(),
+        addSwitch(card, "Mac simge paketi", "Tüm simgeler renkli yumuşak kare içine oturur", repo.macIcons(),
                 v -> { repo.setMacIcons(v); toast("Simgeler yeniden çiziliyor…"); repo.rerenderIcons(this::refreshAll); });
         addSwitch(card, "Masaüstü simgeleri", "Masaüstü kısayollarını göster", repo.desktopOn(),
                 v -> { repo.setDesktopOn(v); desktop.setVisibility(v ? View.VISIBLE : View.GONE); });
+        addSwitch(card, "Saat widget'ı", "Masaüstünün sol üstünde saat ve tarih", repo.widgetOn(),
+                v -> { repo.setWidgetOn(v); desktop.setWidgetOn(v); });
 
         TextView wt = textView("Duvar kağıdı", 14.5f, 0xFFFFFFFF, true);
         wt.setPadding(0, (int) (d * 10), 0, (int) (d * 6));
         card.addView(wt);
-        LinearLayout wp = new LinearLayout(this);
-        wp.setOrientation(LinearLayout.HORIZONTAL);
-        String[] names = {"Ventura", "Sonoma", "Gece"};
-        for (int i = 0; i < names.length; i++) {
+        LinearLayout row = null;
+        for (int i = 0; i < WALLPAPER_NAMES.length; i++) {
+            if (i % 4 == 0) {
+                row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                rlp.topMargin = (int) (d * 3);
+                card.addView(row, rlp);
+            }
             final int wi = i;
             boolean sel = repo.wallpaper() == i;
-            TextView b = textView(names[i], 13f, 0xFFFFFFFF, false);
+            TextView b = textView(WALLPAPER_NAMES[i], 12.5f, 0xFFFFFFFF, sel);
             b.setGravity(Gravity.CENTER);
-            b.setPadding((int) (d * 10), (int) (d * 9), (int) (d * 10), (int) (d * 9));
+            b.setSingleLine(true);
+            b.setPadding((int) (d * 2), (int) (d * 9), (int) (d * 2), (int) (d * 9));
             GradientDrawable sb = new GradientDrawable();
             sb.setColor(sel ? 0xFF2F6BFF : 0x26FFFFFF);
             sb.setCornerRadius(d * 10);
             sb.setStroke(Math.max(1, (int) (d * 0.8f)), sel ? 0x803D8BFF : 0x33FFFFFF);
             b.setBackground(sb);
-            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-            blp.rightMargin = (int) (d * 6);
             b.setOnClickListener(v -> {
-                repo.setWallpaper(wi);
-                wallpaper.setStyle(wi);
+                setWallpaperStyle(wi);
                 openSettings();
             });
-            wp.addView(b, blp);
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            blp.leftMargin = (int) (d * 2);
+            blp.rightMargin = (int) (d * 2);
+            row.addView(b, blp);
         }
-        card.addView(wp);
 
         addLink(card, "Masaüstünü sıfırla", () -> {
             repo.resetDesktop();
             desktop.setApps(repo.desktopApps());
             toast("Masaüstü sıfırlandı");
         });
+        addLink(card, "Son uygulamaları temizle", () -> {
+            repo.clearRecents();
+            if (recents.getVisibility() == View.VISIBLE) recents.setApps(repo.recentsApps());
+            toast("Son uygulamalar temizlendi");
+        });
         addLink(card, "Nasıl kullanılır?", this::openHelp);
         addLink(card, "Kapat", this::clearOverlay);
-        showCard(card, w);
+        showScrollCard(card, w);
     }
 
     private void addSwitch(LinearLayout parent, String title, String desc, boolean checked, BoolFn onChange) {
@@ -589,7 +622,6 @@ public class MainActivity extends Activity implements
     }
 
     private void openHelp() {
-        menuBar.setActive(-1);
         LinearLayout card = cardBox();
         int w = Math.min((int) (root.getWidth() - d * 28), (int) (d * 460));
         card.addView(textView("Nasıl kullanılır?", 20f, 0xFFFFFFFF, true));
