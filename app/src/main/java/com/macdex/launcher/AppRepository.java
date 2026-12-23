@@ -75,8 +75,11 @@ public class AppRepository {
     public boolean desktopOn() { return sp.getBoolean("desktop_on", true); }
     public void setDesktopOn(boolean v) { sp.edit().putBoolean("desktop_on", v).apply(); }
 
-    public int wallpaper() { return sp.getInt("wallpaper", 0); }
+    public int wallpaper() { return sp.getInt("wallpaper", 0) % LauncherViews.WallpaperView.STYLE_COUNT; }
     public void setWallpaper(int v) { sp.edit().putInt("wallpaper", v).apply(); }
+
+    public boolean widgetOn() { return sp.getBoolean("widget_on", true); }
+    public void setWidgetOn(boolean v) { sp.edit().putBoolean("widget_on", v).apply(); }
 
     // ---------------- Uygulamalar ----------------
 
@@ -287,24 +290,51 @@ public class AppRepository {
                 .setClassName(a.pkg, a.activity);
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
         pushRecent(a.pkg);
-        if (floating) {
-            try {
-                ActivityOptions o = ActivityOptions.makeBasic();
-                o.setLaunchBounds(floatingBounds());
-                try {
-                    // Gizli API: WINDOWING_MODE_FREEFORM = 5. Cihaz destekliyorsa pencereyi yüzer yapar.
-                    java.lang.reflect.Method m = ActivityOptions.class.getMethod("setLaunchWindowingMode", int.class);
-                    m.invoke(o, 5);
-                } catch (Throwable ignored) {
-                }
-                i.addFlags(Intent.FLAG_ACTIVITY_MULTIPLE_TASK);
-                ctx.startActivity(i, o.toBundle());
-                return;
-            } catch (Throwable ignored) {
-                // olmazsa normal aç
-            }
+        if (floating && launchFloating(i)) return;
+        try {
+            ctx.startActivity(i);
+        } catch (Throwable ignored) {
         }
-        ctx.startActivity(i);
+    }
+
+    /**
+     * Kayan pencere açma. Üç yol sırayla denenir:
+     * 1) Genel API: sadece pencere sınırları (launch bounds). Cihaz serbest pencereyi destekliyorsa
+     *    Android bu uygulamayı yüzer pencerede açar.
+     * 2) Pencere modu 5 (serbest pencere) ek olarak gizli yöntemle ayarlanır.
+     * 3) Hiçbiri olmazsa normal tam ekran açılır.
+     */
+    private boolean launchFloating(Intent base) {
+        Rect bounds = floatingBounds();
+
+        // 1) Genel API: yalnızca sınırlar
+        try {
+            Intent i = new Intent(base);
+            i.addFlags(Intent.FLAG_ACTIVITY_MULTIPLE_TASK);
+            ActivityOptions o = ActivityOptions.makeBasic();
+            o.setLaunchBounds(bounds);
+            ctx.startActivity(i, o.toBundle());
+            return true;
+        } catch (Throwable ignored) {
+        }
+
+        // 2) Sınırlar + serbest pencere modu (gizli yöntem)
+        try {
+            Intent i = new Intent(base);
+            i.addFlags(Intent.FLAG_ACTIVITY_MULTIPLE_TASK);
+            ActivityOptions o = ActivityOptions.makeBasic();
+            o.setLaunchBounds(bounds);
+            try {
+                java.lang.reflect.Method m = ActivityOptions.class.getMethod("setLaunchWindowingMode", int.class);
+                m.invoke(o, 5);
+            } catch (Throwable ignoredMode) {
+                // Gizli yöntem engelliyse sadece sınırlarla dene
+            }
+            ctx.startActivity(i, o.toBundle());
+            return true;
+        } catch (Throwable ignored) {
+        }
+        return false;
     }
 
     /** Kayan pencere için ekranın ortasında, yönüne göre uygun boyut. */
