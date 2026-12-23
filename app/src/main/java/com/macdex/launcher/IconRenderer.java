@@ -21,7 +21,7 @@ public class IconRenderer {
     public static final Typeface MEDIUM = Typeface.create("sans-serif-medium", Typeface.NORMAL);
     public static final Typeface BOLD = Typeface.create("sans-serif", Typeface.BOLD);
 
-    // Mac simge paketi: adaptive olmayan (eski) simgelerin arkasına konan renkli kareler.
+    // Mac simge paketi: simgelerin arkasına konan renkli kare zeminler.
     private static final int[][] TILES = {
             {0xFF74C0FC, 0xFF2F6BFF}, {0xFFFFB86B, 0xFFFF6B3D}, {0xFF63E6BE, 0xFF0CA678},
             {0xFFE599F7, 0xFF9C36B5}, {0xFFFFA8C5, 0xFFE64980}, {0xFFFFE066, 0xFFF08C00},
@@ -43,26 +43,37 @@ public class IconRenderer {
         return p;
     }
 
-    /** Telefondaki bir uygulama simgesini Mac tarzı yuvarlak kareye çevirir. */
+    /**
+     * Telefondaki bir uygulama simgesini Mac tarzı yuvarlak kareye çevirir.
+     * macPack kapalıyken uygulamanın kendi simgesi olduğu gibi (kırpılmadan) çizilir.
+     * macPack açıkken tüm simgeler (adaptive olsun olmasın) renkli yumuşak kare zemin içine oturur.
+     */
     public static Bitmap appIcon(Drawable d, String pkg, int size, boolean macPack) {
         Bitmap bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(bmp);
+        if (d == null) return bmp;
+
+        if (!macPack) {
+            float pad = size * 0.05f;
+            d.setBounds((int) pad, (int) pad, (int) (size - pad), (int) (size - pad));
+            d.draw(c);
+            return bmp;
+        }
+
         float in = size * 0.035f;
         Path shape = squircle(in, in, size - in, size - in);
         c.save();
         c.clipPath(shape);
 
         boolean adaptive = d instanceof AdaptiveIconDrawable;
-        if (!adaptive && macPack) {
-            int[] cols = TILES[Math.abs((pkg == null ? "" : pkg).hashCode()) % TILES.length];
-            Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
-            bg.setShader(new LinearGradient(0, 0, 0, size, cols[0], cols[1], Shader.TileMode.CLAMP));
-            c.drawRect(0, 0, size, size, bg);
-            float pad = size * 0.17f;
-            d.setBounds((int) pad, (int) pad, (int) (size - pad), (int) (size - pad));
-        } else {
-            d.setBounds(0, 0, size, size);
-        }
+        int[] cols = TILES[Math.abs((pkg == null ? "" : pkg).hashCode()) % TILES.length];
+        Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
+        bg.setColor(0xFF000000);
+        bg.setShader(new LinearGradient(0, 0, 0, size, cols[0], cols[1], Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, size, size, bg);
+
+        float pad = size * (adaptive ? 0.10f : 0.18f);
+        d.setBounds((int) pad, (int) pad, (int) (size - pad), (int) (size - pad));
         d.draw(c);
 
         // Cam parlaklığı (üstten hafif beyaz)
